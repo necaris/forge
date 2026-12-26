@@ -845,6 +845,28 @@ as a string."
         (let ((inhibit-read-only t))
           (replace-match ""))))))
 
+(defun forge-mention-completion-at-point ()
+  (and-let* ((_ (looking-back
+                 "\\(?:^\\|[^a-zA-Z0-9._+-]\\)@\\([a-zA-Z0-9._-]*\\)"
+                 (line-beginning-position)))
+             (beg (match-beginning 1))
+             (end (match-end 1))
+             (_ (or (not bug-reference-prog-mode)
+                    (nth 8 (syntax-ppss))))
+             (repo (forge-get-repository :tracked?))
+             (candidates (seq-keep
+                          (pcase-lambda (`(,_ ,login ,name . ,_))
+                            (and (stringp login)
+                                 (not (string-empty-p login))
+                                 (if (and (stringp name)
+                                          (not (string-empty-p name)))
+                                     (propertize login :display-name (format " %s" name))
+                                   login)))
+                          (oref repo assignees))))
+    (list beg end candidates
+          :annotation-function (##get-text-property 0 :display-name %)
+          :exclusive 'no)))
+
 (defun forge-topic-completion-at-point ()
   (let ((bol (line-beginning-position))
         repo)
@@ -2088,7 +2110,9 @@ modify `bug-reference-bug-regexp' if appropriate."
             (bug-reference-prog-mode 1)
           (bug-reference-mode 1))
         (add-hook 'completion-at-point-functions
-                  #'forge-topic-completion-at-point nil t)))))
+                  #'forge-topic-completion-at-point nil t)
+        (add-hook 'completion-at-point-functions
+                  #'forge-mention-completion-at-point nil t)))))
 
 (put 'forge-bug-reference-setup 'safe-local-eval-function t)
 
